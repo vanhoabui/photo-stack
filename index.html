@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Stack Fade & Swipe Cards with Captions</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 2.5rem 1.5rem;
+    background-color: #f0f2f5;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* Grid layout to display multiple stacks cleanly */
+  .gallery-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3rem;
+    width: 100%;
+    max-width: 900px;
+  }
+
+  .stack-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 360px;
+  }
+
+  .stack-title {
+    margin: 0 0 1.25rem;
+    font-size: 1.1rem;
+    color: #222;
+  }
+
+  /* =========================================================
+     1. RESPONSIVE STACK CONTAINER
+     ========================================================= */
+  .image-stack {
+    --stagger: 0.8s;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .image-stack:active {
+    cursor: grabbing;
+  }
+
+  /* =========================================================
+     2. CARD & CAPTION STYLING (Visible immediately on load)
+     ========================================================= */
+  .image-stack .card {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    border-radius: 16px;
+    border: 4px solid #ffffff;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+    background: #111;
+    pointer-events: none;
+
+    /* Slight fanned stack angle calculated automatically via JS */
+    --angle: calc((var(--i, 0) - (var(--total, 1) - 1) / 2) * 3deg);
+    transform: rotate(var(--angle));
+
+    /* Return transition (when mouse leaves): bottom cards fade back in first */
+    transition:
+      opacity 1s ease,
+      transform 1s ease;
+    transition-delay: calc((var(--i, 0) - 1) * var(--stagger));
+  }
+
+  .image-stack .card img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .image-stack .card figcaption {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 1.75rem 1rem 0.75rem;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.78), transparent);
+    color: #ffffff;
+    font-size: 0.92rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+
+  /* =========================================================
+     3. DESKTOP HOVER FADE-OUT (Keeps bottom card visible)
+     ========================================================= */
+  @media (hover: hover) {
+    .image-stack:not(.is-dragging):hover .card:not(:first-child) {
+      opacity: 0;
+      transform: translateY(-14px) rotate(var(--angle));
+      transition-delay: calc((var(--total) - 1 - var(--i)) * var(--stagger));
+    }
+  }
+
+  /* =========================================================
+     4. ACTIVE DRAG & TAP/SWIPE FADE-CYCLE STATES
+     ========================================================= */
+  .image-stack .card.is-dragging {
+    transition: none !important;
+    z-index: 10;
+  }
+
+  .image-stack .card.is-cycling {
+    transition: opacity 1s ease, transform 1s ease !important;
+    transition-delay: 0s !important;
+    opacity: 0;
+    transform: translateY(-18px) rotate(var(--angle));
+    z-index: 10;
+  }
+
+  .hint {
+    margin-top: 2.5rem;
+    color: #555;
+    font-size: 0.9rem;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+  <div class="gallery-grid">
+    
+    <!-- STACK 1 -->
+    <div class="stack-wrapper">
+      <h2 class="stack-title">Mountain Landscapes</h2>
+      <div class="image-stack">
+        <figure class="card">
+          <img src="photo1.jpg" alt="River Valley">
+          <figcaption>1. Emerald River Valley</figcaption>
+        </figure>
+        <figure class="card">
+          <img src="photo2.jpg" alt="Red Canyon">
+          <figcaption>2. Sunset Red Canyon</figcaption>
+        </figure>
+        <figure class="card">
+          <img src="photo3.jpg" alt="Misty Highlands">
+          <figcaption>3. Misty Highlands</figcaption>
+        </figure>
+        <figure class="card">
+          <img src="photo4.jpg" alt="Coastal Ridge">
+          <figcaption>4. Northern Coastal Ridge</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">Hover to fade through • Tap or swipe any stack independently</p>
+
+  <script>
+    function initCardStack(stack) {
+      let isAnimating = false;
+      let startX = 0;
+      let currentX = 0;
+      let isDragging = false;
+
+      // Assign --total and --i to all .card elements inside this specific stack
+      function updateIndices() {
+        const cards = stack.querySelectorAll('.card');
+        stack.style.setProperty('--total', cards.length);
+        cards.forEach((card, index) => {
+          card.style.setProperty('--i', index);
+        });
+      }
+
+      updateIndices();
+
+      // Fade out the top card and move it to the bottom (back) of the stack
+      function cycleTopCard() {
+        if (isAnimating || stack.children.length < 2) return;
+        isAnimating = true;
+
+        const topCard = stack.lastElementChild;
+        topCard.classList.remove('is-dragging');
+        topCard.style.transform = '';
+        topCard.style.opacity = '';
+        topCard.classList.add('is-cycling');
+
+        setTimeout(() => {
+          topCard.classList.remove('is-cycling');
+          stack.insertBefore(topCard, stack.firstElementChild);
+          updateIndices();
+          isAnimating = false;
+        }, 350);
+      }
+
+      // Pointer Events (handles touch swipe, mouse drag, and tap/click)
+      stack.addEventListener('pointerdown', (e) => {
+        if (isAnimating || stack.children.length < 2) return;
+        startX = e.clientX;
+        currentX = 0;
+        isDragging = true;
+
+        stack.classList.add('is-dragging');
+        stack.lastElementChild.classList.add('is-dragging');
+        stack.setPointerCapture(e.pointerId);
+      });
+
+      stack.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        currentX = e.clientX - startX;
+        const topCard = stack.lastElementChild;
+
+        // Subtle horizontal drag feedback + gradual fade as you swipe
+        topCard.style.transform = `translateX(${currentX * 0.5}px) rotate(${currentX * 0.03}deg)`;
+        topCard.style.opacity = Math.max(0.25, 1 - Math.abs(currentX) / 220);
+      });
+
+      function handlePointerEnd() {
+        if (!isDragging) return;
+        isDragging = false;
+        stack.classList.remove('is-dragging');
+
+        const topCard = stack.lastElementChild;
+        topCard.classList.remove('is-dragging');
+
+        const swipeThreshold = 60;
+
+        if (Math.abs(currentX) > swipeThreshold || Math.abs(currentX) < 10) {
+          // Swiped past threshold OR tapped -> fade-cycle card to the back
+          cycleTopCard();
+        } else {
+          // Released early -> restore card smoothly
+          topCard.style.transform = '';
+          topCard.style.opacity = '';
+        }
+      }
+
+      stack.addEventListener('pointerup', handlePointerEnd);
+      stack.addEventListener('pointercancel', handlePointerEnd);
+    }
+
+    // Initialize every .image-stack on the page independently
+    document.querySelectorAll('.image-stack').forEach(initCardStack);
+  </script>
+
+</body>
+</html>
